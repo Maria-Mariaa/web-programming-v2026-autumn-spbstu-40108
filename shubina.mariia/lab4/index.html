@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Каталог товаров — задача 4</title>
+<style>
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;margin:0;background:#f3f5f9;color:#202536}
+main{max-width:1100px;margin:32px auto;padding:0 18px}.panel,.card{background:white;border-radius:14px;padding:20px;margin:14px 0;box-shadow:0 3px 14px #17255412}
+h1{margin-bottom:6px}form{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}input,select,button{padding:10px 12px;border:1px solid #cbd2df;border-radius:8px;font-size:14px}
+input{min-width:150px;flex:1}button{background:#3457d5;color:white;border:0;cursor:pointer}button.danger{background:#c43d50}button.secondary{background:#667085}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.card h3{margin:0 0 8px}.muted{color:#667085;font-size:13px}.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.chip{background:#e9edff;color:#3448a5;padding:5px 8px;border-radius:20px;font-size:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{font-size:12px;padding:8px}.section-title{margin-top:24px}.status{color:#16794b;min-height:20px}
+</style></head>
+<body><main>
+<h1>Каталог товаров</h1><p class="muted">Задача 4 · Категории, группировки, фильтры и сохранение данных</p>
+<section class="panel">
+<h2>Добавить товар</h2>
+<form id="productForm"><input id="pId" type="number" placeholder="ID" required><input id="pName" placeholder="Название товара" required><input id="pPrice" type="number" min="0" step="0.01" placeholder="Цена" required><button>Добавить товар</button></form>
+<h2>Добавить или удалить категорию</h2>
+<form id="categoryForm"><select id="categoryProduct" required></select><input id="categoryName" placeholder="Название категории" required><button type="button" id="addCategory">Добавить категорию</button><button type="button" class="danger" id="removeCategory">Удалить категорию</button></form>
+<div class="status" id="status"></div>
+</section>
+<section class="panel">
+<h2>Поиск и фильтрация</h2>
+<form id="filterForm"><input id="categoryFilter" placeholder="Категория"><input id="priceFilter" type="number" min="0" placeholder="Цена выше"><button>Применить фильтр</button><button type="button" class="secondary" id="resetFilter">Сбросить</button></form>
+</section>
+<h2 class="section-title">Товары</h2><div id="products" class="grid"></div>
+<section class="panel"><h2>Аналитика каталога</h2><div id="analytics"></div></section>
+</main>
+<script>
+class Product {
+  constructor(id, name, categories = [], price = 0) {
+    this.id = Number(id); this.name = String(name);
+    this.categories = [...new Set(categories)]; this.price = Number(price);
+  }
+  addCategory(category) {
+    const value = category.trim();
+    if (value && !this.categories.includes(value)) this.categories.push(value);
+  }
+  removeCategory(category) { this.categories = this.categories.filter(c => c !== category); }
+  get categoryCount() { return this.categories.length; }
+}
+const STORAGE_KEY = "task4_products";
+const initial = [
+  new Product(1,"Ноутбук",["Электроника","Компьютеры"],850),
+  new Product(2,"Мышь",["Электроника","Аксессуары"],25),
+  new Product(3,"Книга",["Книги"],15),
+  new Product(4,"Наушники",["Электроника","Аксессуары"],75)
+];
+let products = loadProducts();
+function loadProducts(){
+  try { const data=JSON.parse(localStorage.getItem(STORAGE_KEY)); return Array.isArray(data)?data.map(p=>new Product(p.id,p.name,p.categories,p.price)):initial; }
+  catch { return initial; }
+}
+function save(){ localStorage.setItem(STORAGE_KEY,JSON.stringify(products)); }
+function asyncChange(action){ return new Promise(resolve=>setTimeout(()=>{action();save();render();resolve();},250)); }
+function groupByCategory(items){
+  return items.reduce((groups,p)=>{p.categories.forEach(c=>(groups[c]??=[]).push(p));return groups;},{});
+}
+function getUniqueCategories(items){ return [...new Set(items.flatMap(p=>p.categories))].sort(); }
+function groupByPrice(items){
+  const ranges={"До 50":p=>p.price<50,"50–199":p=>p.price>=50&&p.price<200,"200–499":p=>p.price>=200&&p.price<500,"500 и выше":p=>p.price>=500};
+  return Object.fromEntries(Object.entries(ranges).map(([label,test])=>[label,items.filter(test)]));
+}
+function getProductsByCategory(items,category){return items.filter(p=>p.categories.includes(category));}
+function getProductsAbovePrice(items,price){return items.filter(p=>p.price>Number(price));}
+const $=id=>document.getElementById(id);
+function render(){
+  $("products").innerHTML=products.map(p=>`<article class="card"><h3>${escapeHtml(p.name)}</h3><div><b>${p.price.toFixed(2)} €</b></div><div class="chips">${p.categories.map(c=>`<span class="chip">${escapeHtml(c)}</span>`).join("")||'<span class="muted">Категорий нет</span>'}</div><p class="muted">ID: ${p.id} · Категорий: ${p.categoryCount}</p><div class="actions"><button class="danger" onclick="deleteProduct(${p.id})">Удалить товар</button></div></article>`).join("")||'<p class="muted">Товаров пока нет.</p>';
+  $("categoryProduct").innerHTML=products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (ID ${p.id})</option>`).join("");
+  const byCat=groupByCategory(products), byPrice=groupByPrice(products);
+  $("analytics").innerHTML=`<h3>Уникальные категории</h3><p>${getUniqueCategories(products).map(escapeHtml).join(", ")||"—"}</p><h3>Товары по категориям</h3>${Object.entries(byCat).map(([c,ps])=>`<p><b>${escapeHtml(c)}:</b> ${ps.map(p=>escapeHtml(p.name)).join(", ")}</p>`).join("")||"<p>—</p>"}<h3>Товары по диапазонам цен</h3>${Object.entries(byPrice).map(([r,ps])=>`<p><b>${r}:</b> ${ps.map(p=>escapeHtml(p.name)).join(", ")||"—"}</p>`).join("")}`;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
+$("productForm").addEventListener("submit",async e=>{e.preventDefault();const id=Number($("pId").value),name=$("pName").value.trim(),price=Number($("pPrice").value);if(products.some(p=>p.id===id)){alert("Такой ID уже существует.");return;}if(!name||price<0||!Number.isFinite(price))return;await asyncChange(()=>products.push(new Product(id,name,[],price)));e.target.reset();$("status").textContent="Товар добавлен.";});
+$("addCategory").onclick=async()=>{const p=products.find(x=>x.id===Number($("categoryProduct").value)),c=$("categoryName").value.trim();if(!p||!c)return;await asyncChange(()=>p.addCategory(c));$("categoryName").value="";$("status").textContent="Категория добавлена.";};
+$("removeCategory").onclick=async()=>{const p=products.find(x=>x.id===Number($("categoryProduct").value)),c=$("categoryName").value.trim();if(!p||!c)return;await asyncChange(()=>p.removeCategory(c));$("categoryName").value="";$("status").textContent="Категория удалена (если она существовала).";};
+window.deleteProduct=async id=>{await asyncChange(()=>products=products.filter(p=>p.id!==id));$("status").textContent="Товар удалён.";};
+$("filterForm").onsubmit=e=>{e.preventDefault();let result=[...products];const c=$("categoryFilter").value.trim(),v=$("priceFilter").value;if(c)result=getProductsByCategory(result,c);if(v!=="")result=getProductsAbovePrice(result,Number(v));$("products").innerHTML=result.map(p=>`<article class="card"><h3>${escapeHtml(p.name)}</h3><b>${p.price.toFixed(2)} €</b><div class="chips">${p.categories.map(c=>`<span class="chip">${escapeHtml(c)}</span>`).join("")}</div><p class="muted">ID: ${p.id}</p><div class="actions"><button class="danger" onclick="deleteProduct(${p.id})">Удалить товар</button></div></article>`).join("")||"<p>Ничего не найдено.</p>";};
+$("resetFilter").onclick=()=>{$("categoryFilter").value="";$("priceFilter").value="";render();};
+render();
+</script></body></html>
